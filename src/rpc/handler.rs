@@ -141,7 +141,22 @@ pub struct RpcHandler {
     contacts_book: Option<Arc<crate::messaging::contacts::ContactsBook>>,
     /// Peer connection registry for P2P message submission.
     peer_registry: Option<Arc<crate::network::peer_connection_registry::PeerConnectionRegistry>>,
+    /// Bounds concurrent full-chain / full-UTXO-set scans so they can never
+    /// occupy every tokio worker thread and make the node unresponsive.
+    scan_slots: Arc<tokio::sync::Semaphore>,
 }
+
+/// Max concurrent expensive scans (full chain walk or full UTXO set load).
+const MAX_CONCURRENT_SCANS: usize = 2;
+/// How long a request waits for a scan slot before returning "busy".
+#[cfg(not(test))]
+const SCAN_SLOT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+#[cfg(test)]
+const SCAN_SLOT_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
+/// Yield to the runtime every this many blocks during a chain walk.
+/// `get_block_by_height` is synchronous (sled read + zstd + bincode), so a long
+/// walk without yielding would pin a worker thread for its whole duration.
+const SCAN_YIELD_EVERY: u64 = 32;
 
 impl RpcHandler {
     pub fn new(
@@ -172,6 +187,18 @@ impl RpcHandler {
             relay_store: None,
             contacts_book: None,
             peer_registry: None,
+            scan_slots: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_SCANS)),
+        }
+    }
+
+    /// Acquire a slot for an expensive scan, or fail fast with a "busy" error.
+    async fn acquire_scan_slot(&self) -> Result<tokio::sync::OwnedSemaphorePermit, RpcError> {
+        match tokio::time::timeout(SCAN_SLOT_WAIT, self.scan_slots.clone().acquire_owned()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            _ => Err(RpcError {
+                code: -32005,
+                message: "Node is busy with other scans; try again shortly".to_string(),
+            }),
         }
     }
 
@@ -580,7 +607,11 @@ impl RpcHandler {
         let mut total_emitted: u64 = 0;
         let mut blocks_scanned: u64 = 0;
 
+        let _scan = self.acquire_scan_slot().await?;
         for height in from_height..=to_height {
+            if height % SCAN_YIELD_EVERY == 0 {
+                tokio::task::yield_now().await;
+            }
             let block = match self.blockchain.get_block_by_height(height).await {
                 Ok(b) => b,
                 Err(_) => continue,
@@ -904,6 +935,7 @@ impl RpcHandler {
     }
 
     async fn get_txout_set_info(&self) -> Result<Value, RpcError> {
+        let _scan = self.acquire_scan_slot().await?;
         let utxos = self.utxo_manager.list_all_utxos().await;
         let total_amount: u64 = utxos.iter().map(|u| u.value).sum();
         let height = self.blockchain.get_height();
@@ -1266,7 +1298,11 @@ impl RpcHandler {
         let mut blocks_failed = 0;
 
         // Search entire blockchain from newest to oldest
+        let _scan = self.acquire_scan_slot().await?;
         for height in (0..=current_height).rev() {
+            if height % SCAN_YIELD_EVERY == 0 {
+                tokio::task::yield_now().await;
+            }
             match self.blockchain.get_block_by_height(height).await {
                 Ok(block) => {
                     blocks_searched += 1;
@@ -1399,7 +1435,11 @@ impl RpcHandler {
             // Fallback: Search blockchain
             let current_height = self.blockchain.get_height();
 
+            let _scan = self.acquire_scan_slot().await?;
             for height in (0..=current_height).rev() {
+                if height % SCAN_YIELD_EVERY == 0 {
+                    tokio::task::yield_now().await;
+                }
                 if let Ok(block) = self.blockchain.get_block_by_height(height).await {
                     for tx in &block.transactions {
                         if tx.txid() == txid_array {
@@ -2280,7 +2320,11 @@ impl RpcHandler {
 
         // Scan blocks from newest to oldest, collecting wallet-related TXs
         let scan_start = chain_height;
+        let _scan = self.acquire_scan_slot().await?;
         for height in (0..=scan_start).rev() {
+            if height % SCAN_YIELD_EVERY == 0 {
+                tokio::task::yield_now().await;
+            }
             if count > 0 && transactions.len() >= count {
                 break;
             }
@@ -2665,7 +2709,11 @@ impl RpcHandler {
         let chain_height = self.blockchain.get_height();
         let mut transactions: Vec<Value> = Vec::new();
 
+        let _scan = self.acquire_scan_slot().await?;
         for height in (from_height..=chain_height).rev() {
+            if height % SCAN_YIELD_EVERY == 0 {
+                tokio::task::yield_now().await;
+            }
             if count > 0 && transactions.len() >= count {
                 break;
             }
@@ -4067,6 +4115,7 @@ impl RpcHandler {
         let masternodes = self.registry.active_count().await;
 
         // Get balance
+        let _scan = self.acquire_scan_slot().await?;
         let all_utxos = self.utxo_manager.list_all_utxos().await;
         let balance: u64 = all_utxos.iter().map(|u| u.value).sum();
         let balance_time = balance as f64 / 100_000_000.0;
@@ -7861,7 +7910,11 @@ impl RpcHandler {
         target_hash: [u8; 32],
     ) -> Option<crate::block::types::Block> {
         let current_height = self.blockchain.get_height();
+        let _scan = self.acquire_scan_slot().await.ok()?;
         for h in (0..=current_height).rev() {
+            if h % SCAN_YIELD_EVERY == 0 {
+                tokio::task::yield_now().await;
+            }
             if let Ok(block) = self.blockchain.get_block_by_height(h).await {
                 if block.hash() == target_hash {
                     return Some(block);
@@ -9545,6 +9598,56 @@ mod tests {
             tier,
             1,
         )
+    }
+
+    fn minimal_handler() -> RpcHandler {
+        let storage = Arc::new(InMemoryUtxoStorage::new());
+        let utxo_manager = Arc::new(UTXOStateManager::new_with_storage(storage));
+        let db = sled::Config::new().temporary(true).open().unwrap();
+        let registry_db = Arc::new(sled::Config::new().temporary(true).open().unwrap());
+        let registry = Arc::new(MasternodeRegistry::new(registry_db, NetworkType::Testnet));
+        let consensus = Arc::new(ConsensusEngine::new(registry.clone(), utxo_manager.clone()));
+        let blockchain = Arc::new(crate::blockchain::Blockchain::new(
+            db,
+            consensus.clone(),
+            registry.clone(),
+            utxo_manager.clone(),
+            NetworkType::Testnet,
+        ));
+        RpcHandler::new(
+            consensus,
+            utxo_manager,
+            NetworkType::Testnet,
+            registry,
+            blockchain,
+            Arc::new(tokio::sync::RwLock::new(
+                crate::network::banlist::IPBanlist::new(),
+            )),
+            String::new(),
+        )
+    }
+
+    /// Expensive scans are bounded: when every scan slot is busy, a new scan
+    /// returns a "busy" error instead of piling onto the runtime, and works
+    /// again as soon as a slot frees up.
+    #[tokio::test]
+    async fn expensive_scans_are_bounded_and_fail_fast_when_busy() {
+        let handler = minimal_handler();
+        assert!(handler.get_txout_set_info().await.is_ok());
+
+        let mut held = Vec::new();
+        for _ in 0..MAX_CONCURRENT_SCANS {
+            held.push(handler.scan_slots.clone().acquire_owned().await.unwrap());
+        }
+        let err = handler.get_txout_set_info().await.unwrap_err();
+        assert_eq!(err.code, -32005);
+        let err = handler.get_info().await.unwrap_err();
+        assert_eq!(err.code, -32005);
+
+        held.pop();
+        assert!(handler.get_txout_set_info().await.is_ok());
+        // The permit taken by the call above was released when it returned.
+        assert_eq!(handler.scan_slots.available_permits(), 1);
     }
 
     #[tokio::test]

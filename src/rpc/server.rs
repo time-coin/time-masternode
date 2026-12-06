@@ -286,6 +286,10 @@ const RPC_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_sec
 const RPC_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// Time allowed to write the response.
 const RPC_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// Time allowed for an RPC handler to produce a result. The handler runs in its
+/// own task, so on timeout the connection slot is released immediately and the
+/// caller gets an error instead of a hung socket.
+const RPC_HANDLER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Normalise IPv4-mapped IPv6 (`::ffff:a.b.c.d`) to plain IPv4.
 fn canonical_ip(ip: std::net::IpAddr) -> std::net::IpAddr {
@@ -728,6 +732,63 @@ impl RpcServer {
         Ok(data)
     }
 
+    /// Run one RPC request in its own task with a deadline.
+    ///
+    /// A handler that hangs (lock contention, a stalled peer, a long scan) must
+    /// never pin the connection: otherwise stuck connections accumulate until
+    /// every slot in `conn_slots` is taken and the RPC server stops answering.
+    /// The task keeps running to completion in the background (it is not
+    /// cancelled mid-operation), but the caller is answered with an error.
+    async fn run_handler_with_timeout(
+        handler: Arc<RpcHandler>,
+        request: RpcRequest,
+    ) -> RpcResponse {
+        let id = request.id.clone();
+        let method = request.method.clone();
+        let started = std::time::Instant::now();
+        let task = tokio::spawn(async move { handler.handle_request(request).await });
+        match tokio::time::timeout(RPC_HANDLER_TIMEOUT, task).await {
+            Ok(Ok(response)) => {
+                let elapsed = started.elapsed();
+                if elapsed > std::time::Duration::from_secs(5) {
+                    tracing::warn!(method = %method, elapsed_ms = elapsed.as_millis() as u64, "Slow RPC request");
+                }
+                response
+            }
+            Ok(Err(join_err)) => {
+                tracing::error!(method = %method, error = %join_err, "RPC handler task failed");
+                RpcResponse {
+                    jsonrpc: "2.0".to_string(),
+                    id,
+                    result: None,
+                    error: Some(RpcError {
+                        code: -32603,
+                        message: "Internal error".to_string(),
+                    }),
+                }
+            }
+            Err(_) => {
+                tracing::warn!(
+                    method = %method,
+                    timeout_secs = RPC_HANDLER_TIMEOUT.as_secs(),
+                    "RPC handler timed out; connection released (handler continues in background)"
+                );
+                RpcResponse {
+                    jsonrpc: "2.0".to_string(),
+                    id,
+                    result: None,
+                    error: Some(RpcError {
+                        code: -32603,
+                        message: format!(
+                            "Request timed out after {}s",
+                            RPC_HANDLER_TIMEOUT.as_secs()
+                        ),
+                    }),
+                }
+            }
+        }
+    }
+
     async fn handle_connection<S: AsyncReadExt + AsyncWriteExt + Unpin>(
         mut socket: S,
         handler: Arc<RpcHandler>,
@@ -825,7 +886,7 @@ impl RpcServer {
                         }
                     }
 
-                    handler.handle_request(request).await
+                    Self::run_handler_with_timeout(handler, request).await
                 }
                 Err(e) => RpcResponse {
                     jsonrpc: "2.0".to_string(),
