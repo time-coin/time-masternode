@@ -228,9 +228,17 @@ impl ConnectionManager {
     }
 
     fn decrement_counter(counter: &AtomicUsize) {
-        let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-            Some(current.saturating_sub(1))
-        });
+        // Saturating decrement. A plain CAS loop rather than fetch_update/try_update:
+        // nodes build with their own toolchains, and try_update is too new to rely on.
+        let mut current = counter.load(Ordering::Relaxed);
+        while let Err(actual) = counter.compare_exchange_weak(
+            current,
+            current.saturating_sub(1),
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        ) {
+            current = actual;
+        }
     }
 
     /// Phase 2.1: Check if we can accept a new inbound connection

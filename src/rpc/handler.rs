@@ -5511,7 +5511,7 @@ impl RpcHandler {
     async fn resync_from_whitelist_rpc(&self, params: &[Value]) -> Result<Value, RpcError> {
         let target_height: Option<u64> = params.first().and_then(|v| v.as_u64());
         // Treat explicit 0 as "genesis reset" (same as omitting the argument)
-        let target_height = target_height.and_then(|h| if h == 0 { None } else { Some(h) });
+        let target_height = target_height.filter(|&h| h != 0);
 
         let height_before = self.blockchain.get_height();
 

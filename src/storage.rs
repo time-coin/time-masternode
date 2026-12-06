@@ -63,6 +63,8 @@ pub enum StorageError {
 
 #[async_trait::async_trait]
 #[allow(dead_code)]
+// async_trait adds #[must_use] to the boxed futures it generates.
+#[allow(clippy::double_must_use)]
 pub trait UtxoStorage: Send + Sync {
     async fn get_utxo(&self, outpoint: &OutPoint) -> Option<UTXO>;
     async fn add_utxo(&self, utxo: UTXO) -> Result<(), StorageError>;
