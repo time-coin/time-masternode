@@ -2673,8 +2673,12 @@ impl MasternodeRegistry {
             return self.get_active_masternodes().await;
         }
 
-        let masternodes = self.masternodes.read().await;
-        let eligible: Vec<MasternodeInfo> = masternodes
+        // Release the lock before the fallbacks below, which re-acquire it
+        // (see cleanup_invalid_collaterals). The result is unchanged.
+        let eligible: Vec<MasternodeInfo> = self
+            .masternodes
+            .read()
+            .await
             .values()
             .filter(|mn| participants.contains(&mn.masternode.address))
             .cloned()
@@ -3282,20 +3286,24 @@ impl MasternodeRegistry {
         // Never auto-deregister the local masternode — operator must disable explicitly
         let local_addr = self.local_masternode_address.read().await.clone();
 
-        // Check all masternodes
-        {
+        // Check all masternodes.
+        // Snapshot under the lock, then release it before awaiting: the checks
+        // below re-acquire `masternodes`, and holding a read guard across that
+        // await deadlocks the registry as soon as a writer queues in between
+        // (tokio's RwLock is fair, so the second read waits behind the writer).
+        let candidates: Vec<(String, bool, u64)> = {
             let masternodes = self.masternodes.read().await;
-            for (address, info) in masternodes.iter() {
+            masternodes
+                .iter()
                 // Skip the local masternode
-                if let Some(ref local) = local_addr {
-                    if address == local {
-                        continue;
-                    }
-                }
+                .filter(|(address, _)| local_addr.as_deref() != Some(address.as_str()))
                 // Only check masternodes with locked collateral
-                if info.masternode.collateral_outpoint.is_none() {
-                    continue;
-                }
+                .filter(|(_, info)| info.masternode.collateral_outpoint.is_some())
+                .map(|(address, info)| (address.clone(), info.is_active, info.last_seen_at))
+                .collect()
+        };
+        {
+            for (address, is_active, last_seen_at) in &candidates {
                 if self.check_collateral_validity(address, utxo_manager).await {
                     // Collateral is fine — reset any pending miss count
                     self.collateral_miss_counts.remove(address);
@@ -3305,7 +3313,7 @@ impl MasternodeRegistry {
                     // Only defer miss counting while the node is still live — a disconnected
                     // node with spent collateral should proceed through the miss threshold
                     // regardless of when it was last seen.
-                    if info.is_active && now.saturating_sub(info.last_seen_at) < ACTIVE_GRACE_SECS {
+                    if *is_active && now.saturating_sub(*last_seen_at) < ACTIVE_GRACE_SECS {
                         self.collateral_miss_counts.remove(address);
                         continue;
                     }
@@ -3862,23 +3870,25 @@ impl MasternodeRegistry {
         blockchain: &crate::blockchain::Blockchain,
     ) -> std::collections::HashMap<String, u64> {
         let current_height = blockchain.get_height();
-        let masternodes = self.masternodes.read().await;
+        // Release the lock before awaiting: calculate_blocks_without_reward
+        // re-acquires `masternodes` (see cleanup_invalid_collaterals).
+        let addresses: Vec<String> = self.masternodes.read().await.keys().cloned().collect();
         let mut tracking = std::collections::HashMap::new();
 
         // OPTIMIZATION: At genesis/early blocks, skip scanning and return zeros
         // All masternodes are equal at the start
         if current_height < 10 {
-            for (address, _) in masternodes.iter() {
-                tracking.insert(address.clone(), 0);
+            for address in addresses {
+                tracking.insert(address, 0);
             }
             return tracking;
         }
 
-        for (address, _) in masternodes.iter() {
+        for address in addresses {
             let blocks_without = self
-                .calculate_blocks_without_reward(address, blockchain)
+                .calculate_blocks_without_reward(&address, blockchain)
                 .await;
-            tracking.insert(address.clone(), blocks_without);
+            tracking.insert(address, blocks_without);
         }
 
         tracking
@@ -5770,6 +5780,73 @@ mod tests {
             .validate_collateral(&outpoint3, MasternodeTier::Gold, &utxo_manager, 10)
             .await
             .is_ok());
+    }
+
+    /// Regression: the collateral sweep used to hold a read guard on
+    /// `masternodes` while awaiting checks that re-acquire it. With a writer
+    /// queued in between (tokio's RwLock is fair) the registry deadlocked
+    /// permanently, hanging every RPC and handler that touches it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn collateral_sweep_does_not_deadlock_with_concurrent_writers() {
+        let registry = Arc::new(create_test_registry());
+        let utxo_manager = create_test_utxo_manager();
+        let mut addrs = Vec::new();
+        for i in 0..40u32 {
+            let idx = 100 + i;
+            // Only half the collaterals exist, so the sweep exercises both paths.
+            if i % 2 == 0 {
+                add_test_utxo(&utxo_manager, idx, 1_000 * 100_000_000).await;
+            }
+            let key = ed25519_dalek::SigningKey::from_bytes(&[i as u8 + 1; 32]);
+            let addr = format!("10.0.0.{}", i + 1);
+            let mn = crate::types::Masternode::new_with_collateral(
+                addr.clone(),
+                format!("reward{}", i),
+                MasternodeTier::Bronze.collateral(),
+                create_test_outpoint(idx),
+                key.verifying_key(),
+                MasternodeTier::Bronze,
+                MasternodeRegistry::now(),
+            );
+            registry.register(mn, format!("reward{}", i)).await.unwrap();
+            addrs.push(addr);
+        }
+
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut writers = Vec::new();
+        for w in 0..3 {
+            let (registry, stop, addrs) = (registry.clone(), stop.clone(), addrs.clone());
+            writers.push(tokio::spawn(async move {
+                let mut n = w;
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = registry
+                        .mark_inactive_on_disconnect(&addrs[n % addrs.len()])
+                        .await;
+                    n += 1;
+                    tokio::task::yield_now().await;
+                }
+            }));
+        }
+
+        let sweeps = async {
+            for _ in 0..50 {
+                registry.cleanup_invalid_collaterals(&utxo_manager).await;
+                // Readers must keep making progress too.
+                let _ = registry.list_all().await;
+            }
+        };
+        let result = tokio::time::timeout(std::time::Duration::from_secs(20), sweeps).await;
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(
+            result.is_ok(),
+            "registry deadlocked during collateral sweep"
+        );
+        for w in writers {
+            tokio::time::timeout(std::time::Duration::from_secs(5), w)
+                .await
+                .expect("writer stuck")
+                .unwrap();
+        }
     }
 
     #[tokio::test]
