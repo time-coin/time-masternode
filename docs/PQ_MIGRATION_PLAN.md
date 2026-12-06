@@ -11,7 +11,8 @@ explicit approval before any code is written.
 | Approach | New chain, quantum-safe from genesis, in a new repo **`time-pq`** |
 | Balances | No automatic carry-over; holders opt in via a **burn-to-swap window** |
 | Swap rate | **1:1** (1 old TIME burned → 1 new TIME) |
-| Swap window | **6 weeks** on the old chain |
+| Swap window | **6 weeks** on the old chain: **January 1, 2027 00:00 UTC → ~February 12, 2027** |
+| TIME-PQ mainnet | **Target March 1, 2027** |
 | Old chain | **Frozen** at the end of the window; stays readable for audit |
 | Masternodes | Nothing carries over. Every node starts as **Free**; anyone with enough TIME (swapped or earned) can lock collateral for Bronze / Silver / Gold |
 | Redemption on new chain | Open indefinitely (hash-only proof, quantum-safe) |
@@ -60,10 +61,10 @@ swap_address = TIME1 + base58(payload ‖ checksum)   // ordinary old-chain addr
 
 | Step | When | What |
 |---|---|---|
-| S0 | ≥ 4 weeks before window | Announce dates. Release old-chain node/CLI/wallet with `getswapaddress <pq_address>` and a "Swap to time-pq" wallet flow (non-consensus). Release the `time-pq` wallet so users can create addresses. Release the **freeze height** rule (see 2.4). |
-| S1 | Window opens (height `W`) | Users send old TIME to their swap address. Masternode operators deregister first so their collateral unlocks, then deposit it. |
-| S2 | 6 weeks later: freeze height `F = W + 6,048` | The old chain stops producing blocks at `F` (144 blocks/day × 42 days). |
-| S3 | After `F` | Build the **swap snapshot** (2.3), publish it and let anyone verify it from the frozen chain, then launch `time-pq` mainnet with the snapshot root in genesis. |
+| S0 | December 2026 (announced on time-coin.io 2026-12-05) | Announce dates. Release old-chain node/CLI/wallet with `getswapaddress <pq_address>` and a "Swap to time-pq" wallet flow (non-consensus). Release the `time-pq` wallet so users can create addresses. Release the **freeze height** rule (see 2.4). |
+| S1 | January 1, 2027 00:00 UTC (height `W`, first block at or after that time) | Users send old TIME to their swap address. Masternode operators deregister first so their collateral unlocks, then deposit it. |
+| S2 | ~February 12, 2027: freeze height `F = W + 6,048` | The old chain stops producing blocks at `F` (144 blocks/day × 42 days). |
+| S3 | February 12 → March 1, 2027 (target) | Build the **swap snapshot** (2.3), publish it and let anyone verify it from the frozen chain, then launch `time-pq` mainnet with the snapshot root in genesis. |
 | S4 | Forever | Users redeem on `time-pq`. |
 
 ### 2.3 Swap snapshot and redemption
@@ -265,7 +266,7 @@ and 30/5/65 split, or revise.
 2. **Emission:** keep the old schedule and 30/5/65 split, or revise.
 3. **Treasury** allocation in the `time-pq` genesis, if any.
 4. **Ports, binary names, data directory** for `time-pq`.
-5. **Window start date** (sets `W` and `F`).
+5. ~~Window start date~~ — decided: January 1, 2027. Still to fix: exact heights `W` and `F` once the swap release ships.
 6. **TLS backend:** PQ TLS in rustls needs `aws-lc-rs`; the old chain uses `ring`
    only.
 7. **External review** of the crypto and swap code before mainnet launch.
