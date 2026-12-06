@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > The website does **not** read `Cargo.toml` automatically — it must be updated manually.
 
+## [1.5.11] - 2026-12-06
+
+### Fixed
+
+- **Masternode registry deadlock**: `cleanup_invalid_collaterals`, `get_masternodes_for_rewards`
+  and `get_verifiable_reward_tracking` held the registry read lock while awaiting code that
+  re-acquired it. Once a writer queued in between, the registry locked permanently: `getinfo`,
+  `getpeerinfo` and `masternodelist` hung, block processing stalled, and fresh nodes stopped
+  syncing at height 55. Computed results are unchanged.
+- **RPC hangs**: each request now has a deadline (30s; longer for `waittransactionfinality`,
+  `sendtoaddress`, `sendfrom`, `mergeutxos`). A stuck handler no longer holds its connection
+  slot until the server runs out of slots.
+- **Long scans starving the node**: full-chain and full-UTXO-set scans (`gettransaction` /
+  `getrawtransaction` fallback, `listtransactions`, `listtransactionsmulti`, `getrewardreport`,
+  `getinfo`, `gettxoutsetinfo`) are limited to 2 concurrent (others get `-32005` busy) and
+  yield to the runtime during long walks. Slow requests (>5s) are logged with the method name.
+
 ## [1.5.8] - 2026-05-17
 
 ### Added
