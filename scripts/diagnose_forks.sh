@@ -401,6 +401,6 @@ if [ -n "$BLOCKS_BEHIND" ] && [ "$BLOCKS_BEHIND" -gt 5 ]; then
 fi
 
 echo ""
-echo "For architecture details, see: docs/ARCHITECTURE_OVERVIEW.md"
-echo "For protocol spec, see: docs/TIMECOIN_PROTOCOL.md"
+echo "For architecture details, see: https://time-coin.io/docs-viewer.html?doc=NETWORK_ARCHITECTURE"
+echo "For protocol spec, see: https://time-coin.io/docs-viewer.html?doc=TIMECOIN_PROTOCOL"
 echo ""

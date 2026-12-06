@@ -41,7 +41,7 @@ When modifying `src/network/`:
 - **Peer Registry**: All peer registration must go through `PeerConnectionRegistry`
 - **Security**: Never bypass TLS or message signing in production paths
 
-See [docs/NETWORK_ARCHITECTURE.md](docs/NETWORK_ARCHITECTURE.md) for detailed network layer design.
+See [Network Architecture](https://time-coin.io/docs-viewer.html?doc=NETWORK_ARCHITECTURE) for detailed network layer design.
 
 ### Consensus Module Development
 

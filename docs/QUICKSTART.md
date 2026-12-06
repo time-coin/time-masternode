@@ -159,9 +159,8 @@ journalctl -u timetd -p warning --no-pager -n 50
 
 - **[LINUX_INSTALLATION.md](LINUX_INSTALLATION.md)** — Production deployment guide
 - **[MASTERNODE_GUIDE.md](MASTERNODE_GUIDE.md)** — Masternode operations
-- **[CLI_GUIDE.md](CLI_GUIDE.md)** — Full command reference
-- **[TIMECOIN_PROTOCOL.md](TIMECOIN_PROTOCOL.md)** — Protocol specification
-- **[NETWORK_CONFIG.md](NETWORK_CONFIG.md)** — Advanced configuration
+- **[CLI_GUIDE.md](https://time-coin.io/docs-viewer.html?doc=CLI_GUIDE)** — Full command reference
+- **[TIMECOIN_PROTOCOL.md](https://time-coin.io/docs-viewer.html?doc=TIMECOIN_PROTOCOL)** — Protocol specification
 
 ---
 

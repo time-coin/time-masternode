@@ -61,7 +61,7 @@
 ## ✅ Status
 
 ### Protocol & Implementation
-- **Protocol**: ✅ **v6.2 COMPLETE** ([full specification](docs/TIMECOIN_PROTOCOL.md))
+- **Protocol**: ✅ **v6.2 COMPLETE** ([full specification](https://time-coin.io/docs-viewer.html?doc=TIMECOIN_PROTOCOL))
   - TimeVote, TimeProof, TimeLock, TimeGuard fully implemented
   - All 27 normative sections complete
   - Liveness Fallback (§7.6) fully operational as of v6.2
@@ -79,7 +79,7 @@
 - **Critical Issues**: 0 found
 - **High Priority**: 3 addressed (VRF grinding, clock sync, vote signatures)
 - **Status**: ✅ Production-ready
-- **Full Report**: [docs/COMPREHENSIVE_SECURITY_AUDIT.md](docs/COMPREHENSIVE_SECURITY_AUDIT.md)
+- **Full Report**: [Security Audit](https://time-coin.io/docs-viewer.html?doc=COMPREHENSIVE_SECURITY_AUDIT)
 
 ### Build Status
 - **Compilation**: ✅ Zero errors, zero warnings
@@ -208,7 +208,7 @@ An interactive terminal UI for real-time masternode monitoring:
 - ⚡ **Auto-refresh**: Updates every 2 seconds
 - ⌨️ **Navigation**: Tab/Arrow keys to switch, 'r' to refresh, 'q' to quit
 
-See **[docs/CLI_GUIDE.md](docs/CLI_GUIDE.md)** for complete command reference.
+See **[CLI Guide](https://time-coin.io/docs-viewer.html?doc=CLI_GUIDE)** for complete command reference.
 
 ## 🌐 Network Ports
 
@@ -299,24 +299,11 @@ time-masternode/
 │   └── bin/
 │       ├── time-cli.rs      # CLI tool
 │       └── time-dashboard.rs # TUI dashboard
-├── docs/                    # 📚 Complete documentation
-│   ├── INDEX.md             # Documentation index (START HERE)
-│   ├── TIMECOIN_PROTOCOL.md # Protocol v6 specification
-│   ├── AI_SYSTEM.md         # AI system documentation (NEW)
-│   ├── IMPLEMENTATION_DETAILS.md # Technical implementation spec (NEW)
-│   ├── QUICKSTART.md        # Quick deployment guide
-│   ├── QUICK_REFERENCE.md   # One-page parameter reference
-│   ├── ARCHITECTURE_OVERVIEW.md # System architecture
-│   ├── NETWORK_ARCHITECTURE.md  # P2P design
-│   ├── CLI_GUIDE.md         # Command-line reference
-│   ├── WALLET_COMMANDS.md   # Wallet operations
-│   ├── CRYPTOGRAPHY_RATIONALE.md # Crypto choices explained
-│   ├── LINUX_INSTALLATION.md    # Linux setup guide
-│   ├── INTEGRATION_QUICKSTART.md # Integration guide
-│   ├── RUST_P2P_GUIDELINES.md   # P2P best practices
-│   ├── P2P_NETWORK_BEST_PRACTICES.md # Network patterns
-│   ├── NETWORK_CONFIG.md    # Network configuration
-│   └── _archive_protocol/   # Archived protocol versions
+├── docs/                    # Masternode installation docs (all other docs: time-coin.io)
+│   ├── INDEX.md             # Installation docs index
+│   ├── LINUX_INSTALLATION.md # Linux setup guide
+│   ├── MASTERNODE_GUIDE.md  # Masternode configuration & operation
+│   └── QUICKSTART.md        # Build & run locally
 ├── analysis/                # Implementation notes & analysis
 │   └── (development notes, not for production use)
 ├── scripts/                 # Utility scripts
@@ -335,31 +322,20 @@ time-masternode/
 
 ## 📚 Documentation
 
-**[→ Complete Documentation Index](docs/INDEX.md)** (Read this first!)
+This repository contains only the **masternode installation docs**:
 
-### Essential Reading
-- **[INDEX.md](docs/INDEX.md)** - Documentation roadmap (START HERE)
-- **[TIMECOIN_PROTOCOL.md](docs/TIMECOIN_PROTOCOL.md)** - Protocol v6.1 specification (§1–§27)
-- **[QUICKSTART.md](docs/QUICKSTART.md)** - 5-minute deployment guide
-- **[MASTERNODE_GUIDE.md](docs/MASTERNODE_GUIDE.md)** - Complete masternode setup
+- **[LINUX_INSTALLATION.md](docs/LINUX_INSTALLATION.md)** - Fresh Linux server → running masternode
+- **[MASTERNODE_GUIDE.md](docs/MASTERNODE_GUIDE.md)** - Tiers, collateral, configuration, operation
+- **[QUICKSTART.md](docs/QUICKSTART.md)** - Build, test and run nodes locally
 
-### Technical Deep Dives
-- **[IMPLEMENTATION_DETAILS.md](docs/IMPLEMENTATION_DETAILS.md)** - Technical implementation spec
-- **[AI_SYSTEM.md](docs/AI_SYSTEM.md)** - AI optimization systems
-- **[COMPREHENSIVE_SECURITY_AUDIT.md](docs/COMPREHENSIVE_SECURITY_AUDIT.md)** - Security analysis
-- **[ARCHITECTURE_OVERVIEW.md](docs/ARCHITECTURE_OVERVIEW.md)** - System architecture
-- **[NETWORK_ARCHITECTURE.md](docs/NETWORK_ARCHITECTURE.md)** - P2P design
+All other documentation is on the website: **<https://time-coin.io/docs-viewer.html>**
 
-### Reference Guides
-- **[CLI_GUIDE.md](docs/CLI_GUIDE.md)** - Command-line reference
-- **[WALLET_COMMANDS.md](docs/WALLET_COMMANDS.md)** - Wallet operations
-- **[QUICK_REFERENCE.md](docs/QUICK_REFERENCE.md)** - One-page parameter lookup
-- **[CRYPTOGRAPHY_RATIONALE.md](docs/CRYPTOGRAPHY_RATIONALE.md)** - Cryptography explained
-
-### Developer Resources
-- **[INTEGRATION_QUICKSTART.md](docs/INTEGRATION_QUICKSTART.md)** - Integration guide
-- **[RUST_P2P_GUIDELINES.md](docs/RUST_P2P_GUIDELINES.md)** - P2P best practices
-- **[NETWORK_CONFIG.md](docs/NETWORK_CONFIG.md)** - Network configuration
+- **[CLI Guide](https://time-coin.io/docs-viewer.html?doc=CLI_GUIDE)** - Command-line reference
+- **[Governance](https://time-coin.io/docs-viewer.html?doc=GOVERNANCE)** - On-chain governance
+- **[Quick Reference](https://time-coin.io/docs-viewer.html?doc=QUICK_REFERENCE)** - One-page parameter lookup
+- **[TIME Coin Protocol](https://time-coin.io/docs-viewer.html?doc=TIMECOIN_PROTOCOL)** - Protocol specification
+- **[Network Architecture](https://time-coin.io/docs-viewer.html?doc=NETWORK_ARCHITECTURE)** - P2P design
+- **[Security Audit](https://time-coin.io/docs-viewer.html?doc=COMPREHENSIVE_SECURITY_AUDIT)** - Security analysis
 
 ## 🏗️ Architecture
 
@@ -431,7 +407,7 @@ Transactions achieve **deterministic finality** during the Voting phase via Time
 
 - **Fairness bonus**: Nodes that haven't recently received a reward get a linearly increasing selection weight (`blocks_without_reward / 10`)
 
-See [docs/TIMECOIN_PROTOCOL.md#253-reward-distribution](docs/TIMECOIN_PROTOCOL.md#253-reward-distribution) for detailed examples.
+See [TIME Coin Protocol](https://time-coin.io/docs-viewer.html?doc=TIMECOIN_PROTOCOL) for detailed examples.
 
 ## 🧪 Testing
 
@@ -551,7 +527,7 @@ This project is licensed under the Business Source License 1.1 - see the [LICENS
 ## 🔗 Links
 
 - Website: [https://time-coin.io](https://time-coin.io)
-- Documentation: [Docs](https://github.com/time-coin/time-masternode/blob/main/docs/INDEX.md)
+- Documentation: [Docs](https://time-coin.io/docs-viewer.html)
 - Block Explorer: Coming Soon
 - Discord: Coming soon
 
@@ -575,13 +551,13 @@ This project is licensed under the Business Source License 1.1 - see the [LICENS
 ## 📞 Support
 
 - **GitHub Issues**: [Report bugs or request features](https://github.com/time-coin/time-masternode/issues)
-- **Documentation**: [Complete docs](https://github.com/time-coin/time-masternode/blob/main/docs/INDEX.md)
+- **Documentation**: [Complete docs](https://time-coin.io/docs-viewer.html)
 - **Discord**: Coming soon
 - **Email**: support@time-coin.io
 
 ## 🔐 Security
 
-- **Security Audit**: Completed January 2026 ([full report](docs/COMPREHENSIVE_SECURITY_AUDIT.md))
+- **Security Audit**: Completed January 2026 ([full report](https://time-coin.io/docs-viewer.html?doc=COMPREHENSIVE_SECURITY_AUDIT))
 - **Responsible Disclosure**: Report security issues to security@time-coin.io
 - **Bug Bounty**: Coming soon (post-mainnet launch)
 

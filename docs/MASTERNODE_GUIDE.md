@@ -269,7 +269,7 @@ time-cli submitproposal treasury <recipient_address> <amount_TIME> "<description
 time-cli submitproposal feeschedule <new_min_fee_TIME> '<[{"upper":100,"rate_bps":100},...]>'
 ```
 
-See [GOVERNANCE.md](GOVERNANCE.md) for the full governance reference.
+See [GOVERNANCE.md](https://time-coin.io/docs-viewer.html?doc=GOVERNANCE) for the full governance reference.
 
 ---
 

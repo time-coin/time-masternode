@@ -496,7 +496,7 @@ Different tiers have different collateral requirements:
 - **Silver**: 10,000 TIME
 - **Gold**: 100,000 TIME
 
-See [MASTERNODE_TIERS.md](../docs/MASTERNODE_TIERS.md) for details.
+See [MASTERNODE_GUIDE.md](../docs/MASTERNODE_GUIDE.md) for details.
 
 ---
 

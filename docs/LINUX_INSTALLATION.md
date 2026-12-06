@@ -715,8 +715,7 @@ mn1 abc123...def456 0
 Only needed for staked tiers (Bronze/Silver/Gold). Free tier nodes do not
 need a `masternode.conf` entry.
 
-See **[NETWORK_CONFIG.md](NETWORK_CONFIG.md)** for the full configuration
-reference.
+See [§10 Configuration Reference](#10-configuration-reference) for every option.
 
 ---
 
@@ -954,9 +953,8 @@ Your IP should appear in the returned JSON array.
 ## Further Reading
 
 - **[MASTERNODE_GUIDE.md](MASTERNODE_GUIDE.md)** — Tiers, collateral, rewards, deregistration, FAQ
-- **[CLI_GUIDE.md](CLI_GUIDE.md)** — Full command reference
-- **[NETWORK_CONFIG.md](NETWORK_CONFIG.md)** — Advanced network configuration
-- **[COMPREHENSIVE_SECURITY_AUDIT.md](COMPREHENSIVE_SECURITY_AUDIT.md)** — Security analysis
+- **[CLI_GUIDE.md](https://time-coin.io/docs-viewer.html?doc=CLI_GUIDE)** — Full command reference
+- **[COMPREHENSIVE_SECURITY_AUDIT.md](https://time-coin.io/docs-viewer.html?doc=COMPREHENSIVE_SECURITY_AUDIT)** — Security analysis
 
 ---
 
