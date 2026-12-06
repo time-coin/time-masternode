@@ -64,10 +64,37 @@ cd ~/time-masternode
 # confuse git stash) and pull cleanly.
 git checkout -- .
 git pull origin main
+# NOTE: git replaces this file on pull, but bash keeps reading the copy it
+# already opened. Changes to this script take effect on the NEXT update.
+PULL_RC=$?
+if [ "$PULL_RC" -ne 0 ]; then
+    echo "!! git pull failed (exit $PULL_RC) - aborting; running node(s) left untouched." >&2
+    exit 1
+fi
 git log -1
 
+# Build and verify BEFORE touching the running node(s). A commit that fails
+# to build must never take a node down: abort and leave the old binary running.
 #cargo clean
-cargo build --profile release-fast --bin timed --bin time-cli
+if ! cargo build --profile release-fast --bin timed --bin time-cli; then
+    echo "!! cargo build failed - aborting; running node(s) left untouched." >&2
+    exit 1
+fi
+NEW_TIMED=~/time-masternode/target/release-fast/timed
+NEW_CLI=~/time-masternode/target/release-fast/time-cli
+for BIN in "$NEW_TIMED" "$NEW_CLI"; do
+    if [ ! -x "$BIN" ] || ! "$BIN" --help >/dev/null 2>&1; then
+        echo "!! $BIN is missing or does not run - aborting; running node(s) left untouched." >&2
+        exit 1
+    fi
+done
+# Stage next to the destination so the final swap is an atomic rename.
+if ! install -m 755 "$NEW_TIMED" /usr/local/bin/timed.new ||
+   ! install -m 755 "$NEW_CLI" /usr/local/bin/time-cli.new; then
+    rm -f /usr/local/bin/timed.new /usr/local/bin/time-cli.new
+    echo "!! could not stage new binaries - aborting; running node(s) left untouched." >&2
+    exit 1
+fi
 
 systemctl stop mn-watchdog 2>/dev/null || true
 
@@ -81,9 +108,8 @@ for NET in mainnet testnet; do
 done
 
 systemctl daemon-reload
-rm -f /usr/local/bin/timed /usr/local/bin/time-cli
-cp ~/time-masternode/target/release-fast/timed /usr/local/bin/timed
-cp ~/time-masternode/target/release-fast/time-cli /usr/local/bin/time-cli
+mv -f /usr/local/bin/timed.new /usr/local/bin/timed
+mv -f /usr/local/bin/time-cli.new /usr/local/bin/time-cli
 ls -lh /usr/local/bin/timed  # Should show today's timestamp
 
 for NET in mainnet testnet; do
