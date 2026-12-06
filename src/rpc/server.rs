@@ -291,6 +291,19 @@ const RPC_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30
 /// caller gets an error instead of a hung socket.
 const RPC_HANDLER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Deadline for a given method. Most methods get `RPC_HANDLER_TIMEOUT`; methods
+/// that are designed to wait get their own documented maximum plus headroom.
+fn handler_timeout_for(method: &str) -> std::time::Duration {
+    use std::time::Duration;
+    match method {
+        // Caller may ask to wait up to 300s for finality (capped in the handler).
+        "waittransactionfinality" => Duration::from_secs(310),
+        // May wait up to 30s for a consolidation TX, then up to 30s for finality.
+        "sendtoaddress" | "sendfrom" | "mergeutxos" => Duration::from_secs(90),
+        _ => RPC_HANDLER_TIMEOUT,
+    }
+}
+
 /// Normalise IPv4-mapped IPv6 (`::ffff:a.b.c.d`) to plain IPv4.
 fn canonical_ip(ip: std::net::IpAddr) -> std::net::IpAddr {
     match ip {
@@ -746,8 +759,9 @@ impl RpcServer {
         let id = request.id.clone();
         let method = request.method.clone();
         let started = std::time::Instant::now();
+        let deadline = handler_timeout_for(&method);
         let task = tokio::spawn(async move { handler.handle_request(request).await });
-        match tokio::time::timeout(RPC_HANDLER_TIMEOUT, task).await {
+        match tokio::time::timeout(deadline, task).await {
             Ok(Ok(response)) => {
                 let elapsed = started.elapsed();
                 if elapsed > std::time::Duration::from_secs(5) {
@@ -770,7 +784,7 @@ impl RpcServer {
             Err(_) => {
                 tracing::warn!(
                     method = %method,
-                    timeout_secs = RPC_HANDLER_TIMEOUT.as_secs(),
+                    timeout_secs = deadline.as_secs(),
                     "RPC handler timed out; connection released (handler continues in background)"
                 );
                 RpcResponse {
@@ -779,10 +793,7 @@ impl RpcServer {
                     result: None,
                     error: Some(RpcError {
                         code: -32603,
-                        message: format!(
-                            "Request timed out after {}s",
-                            RPC_HANDLER_TIMEOUT.as_secs()
-                        ),
+                        message: format!("Request timed out after {}s", deadline.as_secs()),
                     }),
                 }
             }
@@ -931,6 +942,13 @@ impl RpcServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_waiting_methods_get_longer_deadlines() {
+        assert!(handler_timeout_for("waittransactionfinality").as_secs() > 300);
+        assert!(handler_timeout_for("sendtoaddress").as_secs() > 60);
+        assert_eq!(handler_timeout_for("getblockcount"), RPC_HANDLER_TIMEOUT);
+    }
     use std::net::IpAddr;
 
     fn ip(s: &str) -> IpAddr {
